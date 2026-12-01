@@ -1,64 +1,165 @@
-# ✈️ Mini Data Warehouse de Aviação
+# Aviation Mini Data Warehouse
 
-Este projeto é uma simulação completa de um ambiente de Engenharia de Dados ("End-to-End"), focado em ingestão, processamento e análise de dados operacionais de companhias aéreas brasileiras.
+An end-to-end data engineering portfolio project for generating, loading, and analyzing synthetic airline operations data with Python and PostgreSQL.
 
-O objetivo foi construir um **Data Warehouse** do zero para responder perguntas de negócio sobre pontualidade, ocupação de aeronaves e impacto climático nas operações.
+## Executive Summary
 
-## 🛠 Tecnologias Utilizadas
-- **Linguagem:** Python 3.12
-- **Banco de Dados:** PostgreSQL 16
-- **Bibliotecas:** Pandas, SQLAlchemy, Faker, Matplotlib, Seaborn
-- **Ferramentas:** VS Code, Jupyter Notebook, pgAdmin 4
+The project generates 2,000 synthetic flight records, writes them to timestamped CSV files, loads company and flight-operation data into PostgreSQL, and explores the results in a Jupyter notebook.
 
-## 🏗 Arquitetura do Projeto
+The dataset simulates weather-related delays and cancellations. The climate relationship is encoded by the generator and is not a finding from real operational data. This repository is an educational demonstration, not an airline data product.
 
-O pipeline segue uma arquitetura em camadas (ETL):
-1.  **Source (Gerador):** Script Python que cria dados sintéticos realistas de voos, simulando atrasos baseados em condições climáticas.
-2.  **Raw/Landing:** Os dados são salvos inicialmente em arquivos CSV.
-3.  **ETL (Load):** Script de ingestão que lê os arquivos, valida tipos de dados e carrega para o PostgreSQL.
-4.  **Warehouse:** Modelagem **Star Schema** (Esquema Estrela) com tabelas Fato e Dimensões.
-5.  **Analytics:** Views SQL para KPIs e Dashboards em Python.
+## Architecture
 
-### Modelagem de Dados (Star Schema)
-- **Fato:** `fato_operacoes` (Voos, atrasos, ocupação)
-- **Dimensões:** `dim_companhia`, `dim_aeronave`, `dim_aeroporto`
+```mermaid
+flowchart LR
+    A[Python synthetic data generator] --> B[Timestamped CSV in data/raw]
+    B --> C[Python ETL loader]
+    C --> D[(PostgreSQL data warehouse)]
+    D --> E[dim_companhia]
+    D --> F[fato_operacoes]
+    E --> G[Jupyter analysis notebook]
+    F --> G
+    D -. prerequisite view .-> H[view_clima_atraso]
+    H --> G
+```
 
-## 📊 Resultados e Análises
+The ETL currently loads one company dimension and one operations fact table. Although the generated CSV also includes aircraft, airport, and passenger fields, the current loader does not persist separate aircraft or airport dimensions, and it omits some source fields from the fact table.
 
-### 1. Ranking de Pontualidade
-Análise via SQL identificando qual companhia aérea teve menor média de atraso.
-![Ranking SQL](https://github.com/ricardoribs/mini-dw-aviacao/blob/main/img/Ranking%20SQL.png.PNG)
+## Data Generation
 
-### 2. Impacto do Clima nos Atrasos
-Visualização gerada no Jupyter Notebook comprovando a correlação entre condições climáticas adversas e tempo de atraso.
-![Gráfico Clima](https://github.com/ricardoribs/mini-dw-aviacao/blob/main/img/Gr%C3%A1fico%20Clima.png.PNG)
+`src/generate_data.py` creates 2,000 synthetic records using three sample airlines and three Brazilian airports. It assigns weather conditions with these probabilities:
 
-### 3. Distribuição de Atrasos
-Histograma analisando a frequência de atrasos por companhia.
-![Histograma](https://github.com/ricardoribs/mini-dw-aviacao/blob/main/img/Histograma.png.PNG)
+- Sunny: 70%
+- Rain: 20%
+- Storm: 10%
 
-## 🚀 Como Executar o Projeto
+The generator assigns delays of 30 to 200 minutes only to storm scenarios. A storm scenario has a 20% cancellation probability. These rules intentionally create a relationship between weather and delays for demonstration purposes.
 
-### Pré-requisitos
-- Python 3.x instalado
-- PostgreSQL instalado e rodando
-- Criar um banco de dados chamado `dw_aviacao`
+Each run writes a new file named `voos_<timestamp>.csv` under `data/raw` when the script is run from the `src` directory.
 
-### Instalação
-1. Clone o repositório:
-   ```bash
-   git clone [https://github.com/ricardoribs/mini-dw-aviacao.git]
-   
-2. Instale as dependências:
-   pip install pandas sqlalchemy psycopg2-binary python-dotenv faker matplotlib seaborn
+## Warehouse Tables and Analytics
 
-3. Configure o arquivo .env com suas credenciais do banco:
-   DB_HOST=localhost
+The ETL creates or appends rows to `fato_operacoes` and loads airline codes into `dim_companhia`. The loader expects `dim_companhia` to already have an `id_companhia` column. No database DDL or schema bootstrap script is included in the repository.
+
+The notebook, `analise_dados.ipynb`, contains two analyses:
+
+- Average delay by weather condition, read from `view_clima_atraso`.
+- Delay distribution by airline, queried by joining `fato_operacoes` and `dim_companhia`.
+
+The repository does not define `view_clima_atraso`. Create the view after the first successful ETL run, or provide an equivalent view in the database before running the climate analysis.
+
+## Technology Stack
+
+- Python 3.12
+- PostgreSQL 16
+- pandas and NumPy for data handling
+- Faker for synthetic aircraft registrations and dates
+- SQLAlchemy and psycopg2 for database access
+- Matplotlib and Seaborn for notebook visualizations
+- Jupyter Notebook for analysis
+
+## Repository Structure
+
+```text
+mini-dw-aviacao/
+|-- data/raw/                 # Sample and generated flight CSV files
+|-- img/                      # SQL and notebook result screenshots
+|-- src/config.py             # Environment-based PostgreSQL connection
+|-- src/generate_data.py      # Synthetic flight data generator
+|-- src/dw_loader.py          # CSV-to-PostgreSQL ETL
+|-- analise_dados.ipynb       # Exploratory SQL and visualization notebook
+`-- README.md
+```
+
+## Run Locally
+
+### Requirements
+
+- Python 3.12
+- PostgreSQL 16 or a compatible PostgreSQL instance
+- A database named `dw_aviacao`
+- Jupyter Notebook, if you want to run the analyses
+
+Install the Python dependencies:
+
+```bash
+python -m pip install pandas numpy Faker SQLAlchemy psycopg2-binary python-dotenv matplotlib seaborn jupyter
+```
+
+### Configure the Database
+
+Create a `.env` file in the repository root with the database connection values:
+
+```dotenv
+DB_HOST=localhost
+DB_PORT=5432
 DB_NAME=dw_aviacao
 DB_USER=postgres
-DB_PASS=sua_senha
+DB_PASS=replace_with_your_password
+```
 
-Execução
-   1. Gerar Dados: python src/generate_data.py
-   2. Rodar ETL: python src/dw_loader.py
-   3. Analisar: Abra o notebook em notebooks/analise_dados.ipynb ou execute as queries na pasta sql/
+Before running the ETL, create the company dimension expected by `src/dw_loader.py`:
+
+```sql
+CREATE TABLE IF NOT EXISTS dim_companhia (
+    id_companhia SERIAL PRIMARY KEY,
+    codigo_iata VARCHAR(10) UNIQUE NOT NULL,
+    nome_companhia VARCHAR(100) NOT NULL,
+    pais_origem VARCHAR(100)
+);
+```
+
+The ETL creates `fato_operacoes` through pandas when it is absent. It appends fact rows on subsequent runs, so repeated loads can create duplicate operations.
+
+### Generate and Load Data
+
+The scripts use paths relative to the current working directory. Run them from `src` so their `../data/raw` and `../logs` paths resolve to folders inside the repository. Create the logs directory first:
+
+```bash
+python -c "from pathlib import Path; Path('logs').mkdir(exist_ok=True)"
+cd src
+python generate_data.py
+python dw_loader.py
+cd ..
+```
+
+The loader processes the most recently created CSV file in `data/raw`.
+
+### Prepare the Climate View and Run the Notebook
+
+After the ETL creates `fato_operacoes`, create the view expected by the climate analysis:
+
+```sql
+CREATE OR REPLACE VIEW view_clima_atraso AS
+SELECT
+    condicao_climatica,
+    AVG(atraso_minutos) AS media_atraso
+FROM fato_operacoes
+GROUP BY condicao_climatica;
+```
+
+Open `analise_dados.ipynb` in Jupyter and run its cells. The notebook currently calls `load_dotenv('../.env')`; when its working directory is the repository root, update that path to `.env` or place the environment file one directory above the repository.
+
+## Demonstration Results
+
+### Airline Punctuality Ranking
+
+![Airline punctuality ranking](img/Ranking%20SQL.png.PNG)
+
+### Weather and Average Delay
+
+![Weather impact on delays](img/Gr%C3%A1fico%20Clima.png.PNG)
+
+### Delay Distribution by Airline
+
+![Delay distribution by airline](img/Histograma.png.PNG)
+
+## Scope and Limitations
+
+- All flight data is synthetic. Airline and airport labels are sample values, not operational records.
+- The weather-delay relationship is imposed by the generator and should not be interpreted as a statistical or causal result.
+- The current ETL loads only `dim_companhia` and `fato_operacoes`; it does not build the aircraft and airport dimensions described in the previous documentation.
+- Database schema creation and the `view_clima_atraso` definition are not automated by this repository.
+- The loader appends fact rows and is not idempotent; rerunning it may duplicate records.
+- The notebook's `.env` path and the scripts' relative file paths depend on the working directory.
+- The repository does not include automated tests or a CI workflow.
